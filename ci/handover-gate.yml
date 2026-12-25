@@ -85,14 +85,16 @@ jobs:
           if [ -n "$NOT_HELD" ]; then
             echo "$NOT_HELD, so this pull request is reported and not held." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
-          if [ "$status" = 1 ]; then
+          if [ "$status" != 0 ]; then
             # The titles ask different things of different people. Each of them holds the change.
-            if grep -q '^handover gate: held back, owed evidence is missing' "$HELD"; then
-              echo "::error title=Evidence is missing::The author adds it, waives it or reports a run. The job summary says what."
-            elif grep -q '^handover gate: held back, no verdict' "$HELD"; then
-              echo "::error title=Waiting for a review::Nothing is missing from the author but a reviewer's verdict. The job summary says whose."
-            else
+            # A run that holds the change says so in one line. A run that failed without that line crashed.
+            decided=$(grep -c '^handover gate: held back' "$HELD" || true)
+            if [ "$status" -gt 1 ] || [ "$decided" = 0 ]; then
               echo "::error title=The gate did not finish::It stopped without a decision. The log above says why."
+            elif grep -q '^handover gate: held back, owed evidence is missing' "$HELD"; then
+              echo "::error title=Evidence is missing::The author adds it, waives it or reports a run. The job summary says what."
+            else
+              echo "::error title=Waiting for a review::Nothing is missing from the author but a reviewer's verdict. The job summary says whose."
             fi
           fi
           exit "$status"
