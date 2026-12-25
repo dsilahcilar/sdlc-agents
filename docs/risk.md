@@ -62,6 +62,11 @@ It reads the merged pull requests on the main branch and prints:
 - **By folder** and **by size**: how often changes went wrong.
 - **A list from this history**: the folders where changes went wrong at least 1.5 times as often as changes overall, on at least 15 changes and two failures. It is chosen twice: from the whole period, and from the earlier half alone and then checked on the later half. Trust the second figure. A list always looks good on the changes it was chosen from.
 - **Hotspots**: the files with the most changes times lines, and whether the rule names them.
+- **How far the fixes file was read**: when it last changed and how many pull requests came after its `reviewed_through`. A zero for a period nobody has read is not good news.
+- **Faults that came back**: a kind of fault (`fault` in the fixes file) with three fixes or more. The next one needs a check in code.
+- **Lessons the reviews named**: for each entry of the lessons files, how many pull requests name it in `lessons_used`, and when last. A quote that fits no entry or several is listed and not counted.
+
+It refuses a shallow clone whose history ends inside the period, as cloud and CI checkouts often do. Every count would be too low there. `git fetch --unshallow` helps.
 
 Where merges are merge commits, the description of a pull request is not in the history. Write the texts to a file and pass it:
 
@@ -69,6 +74,8 @@ Where merges are merge commits, the description of a pull request is not in the 
 gh pr list --state merged --limit 1000 --json number,title,body > /tmp/pull-requests.json
 python3 .sdlc/retro/risk_report.py --since "60 days ago" --pull-requests /tmp/pull-requests.json
 ```
+
+The report says how many texts it is still missing. Where `gh pr list` is not available, the list from `gh api --paginate "repos/OWNER/REPO/pulls?state=closed&per_page=100"` works as well.
 
 A fix has one of three kinds. `wrong-in-use`: a user or a job in production got a wrong result or a failure. `red-main`: the main branch was left with a failing test, lint or build. `other`: anything else worth keeping. Only `wrong-in-use` judges the reviewer's rule. A red main branch is a job for a check on the pull request, not for a reader.
 

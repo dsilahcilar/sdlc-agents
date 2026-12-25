@@ -10,6 +10,6 @@ Traps this repository has fallen into that a general security review would not k
 
 <!-- Entry format.
 
-- 2026-01-31 (#123): Uploaded file names end up in a storage path. Check that a change to uploads still strips path separators. uses: 0
+- 2026-01-31 (#123): Uploaded file names end up in a storage path. Check that a change to uploads still strips path separators.
 
 -->

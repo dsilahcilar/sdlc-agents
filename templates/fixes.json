@@ -1,5 +1,5 @@
 {
-  "note": "Pull requests that repaired an earlier merged one, confirmed by a person or the retro role. kind: wrong-in-use (a user or a job in production got a wrong result or a failure), red-main (the main branch was left with a failing check) or other. not_fixes: pairs that were read and are not a fix. Reference: docs/risk.md.",
+  "note": "Pull requests that repaired an earlier merged one, confirmed by a person or the retro role. kind: wrong-in-use (a user or a job in production got a wrong result or a failure), red-main (the main branch was left with a failing check) or other. not_fixes: pairs that were read and are not a fix. fault: one short name for a kind of fault, the same each time it comes back. reviewed_through: the last pull request whose pairs a retro has read. Reference: docs/risk.md.",
   "fixes": [],
   "not_fixes": []
 }
