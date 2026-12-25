@@ -35,12 +35,12 @@ Rules for every file:
 
 - **One entry is one or two lines**: the date, the pull request or incident it came from, and what to look for.
 - **At most 40 lines of entries.** To add one when the file is full, take one out.
-- **Entries expire.** A role names the entries it used in its verdict (`lessons_used`). Count those in `uses`. An entry leaves when a check covers it, or after 90 days without a use.
+- **Entries expire.** A role names the entries it used in its verdict (`lessons_used`). The [risk report](./risk.md) counts them from the pull request texts. An entry leaves when a check covers it, or after 90 days without a use, and a person decides that: where verdicts are missing the use is unknown, not zero.
 - **Entries are reviewed like code.** They arrive in their own pull request, never inside a change they would judge. A person sees every lesson before it sticks.
 - **Lessons about one project stay in that project.** Never add them to a shared template or a public repository. Never write a secret or a working exploit into one.
 
 ```markdown
-- 2026-01-31 (#123): The nightly job and the API both write the order status. A fix in one was missing in the other. Check both writers. uses: 3
+- 2026-01-31 (#123): The nightly job and the API both write the order status. A fix in one was missing in the other. Check both writers.
 ```
 
 ## Start the reviewer's file on day one

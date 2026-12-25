@@ -7,8 +7,8 @@ Decisions made in this repository and the reason for each, in short. The archite
 - An entry leaves when a check in code enforces it, or after 90 days in which no review used it.
 - Entries arrive in their own pull request, never inside a change they would judge.
 
-<!-- Entry format. "uses" counts the reviews that named this entry in lessons_used.
+<!-- Entry format:
 
-- 2026-01-31 (#123): Money is stored as whole numbers of the smallest unit. A decimal column was tried once and totals drifted. uses: 0
+- 2026-01-31 (#123): Money is stored as whole numbers of the smallest unit. A decimal column was tried once and totals drifted.
 
 -->
