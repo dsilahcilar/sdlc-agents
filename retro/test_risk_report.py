@@ -62,6 +62,12 @@ class Candidates(unittest.TestCase):
     def test_a_pair_that_was_read_before_does_not_come_back(self):
         self.assertEqual(self.found("Fixes what #5 broke.", known=[(9, 5)]), [])
 
+    def test_a_verdict_in_the_text_is_not_searched(self):
+        verdict = json.dumps({"verdict": "approve", "what": "wrong total", "lessons_used": ["2026-10-25 (#5, fixed by #7)"]})
+        self.assertEqual(self.found(f"```json\n{verdict}\n```"), [])
+        self.assertEqual(self.found(f"{verdict} Fixes what #7 broke."), [(9, 7)])
+        self.assertEqual(self.found('{"note": "Fixes what #7 broke."}'), [(9, 7)])
+
     def test_each_pair_is_reported_once(self):
         self.assertEqual(self.found("Fixes what #5 broke. #5 was wrong about tax."), [(9, 5)])
 

@@ -310,13 +310,30 @@ def sentences(text: str) -> List[str]:
     return [s.strip(" -*\t") for s in re.split(r"(?<=[.!?])\s+|\n+", flat) if s.strip(" -*\t")]
 
 
+def without_verdicts(text: str) -> str:
+    """The text without the reviewers' verdicts in it. A verdict speaks of its own change, and it quotes lessons that
+    name old fixes, so nearly every reviewed pull request would look like a repair of the same few."""
+    kept, at = [], 0
+    for m in re.finditer(r'\{(?=\s*")', text):
+        if m.start() < at:
+            continue
+        try:
+            value, end = json.JSONDecoder().raw_decode(text, m.start())
+        except json.JSONDecodeError:
+            continue
+        if "verdict" in value:
+            kept.append(text[at:m.start()])
+            at = end
+    return "\n".join(kept + [text[at:]])
+
+
 def find_candidates(merged: Sequence[Merged], known: Iterable[Tuple[int, int]]) -> List[Candidate]:
     """Sentences in which a pull request names an earlier merged one next to a word of failure."""
     numbers = {m.number for m in merged}
     seen = set(known)
     found = []
     for m in merged:
-        for sentence in sentences(m.text):
+        for sentence in sentences(without_verdicts(m.text)):
             if not FAILURE_WORDS.search(sentence):
                 continue
             for ref in REFERENCE.findall(sentence):
