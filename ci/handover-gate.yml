@@ -69,10 +69,15 @@ jobs:
           fi
           # Exit code 1: something owed is not there (only with --enforce). Exit code 2: the gate could not
           # run, for example on a broken rules file. That fails this job in either mode.
+          # What the gate says about a held change goes to a file, so the end of this step can name the cause.
+          HELD="$RUNNER_TEMP/held.txt"
+          : > "$HELD"
           status=0
           python3 "$FROM/.sdlc/gate/handover_gate.py" --rules "$FROM/.sdlc/rules.json" \
             --base "$BASE_SHA" --head "$HEAD_SHA" \
-            --pull-request-from "$RUNNER_TEMP/pull-request.md" $MODE | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+            --pull-request-from "$RUNNER_TEMP/pull-request.md" $MODE 2>> "$HELD" \
+            | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+          cat "$HELD" >&2
           # With a judge (see docs/gates.md), add for example:
           #   --judge-cmd "python3 $FROM/.sdlc/gate/my_judge.py"
           # and pass its key as a secret in `env`. Without a judge only the path rules apply.
@@ -80,7 +85,16 @@ jobs:
           if [ -n "$NOT_HELD" ]; then
             echo "$NOT_HELD, so this pull request is reported and not held." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
-          if [ "$status" = 1 ]; then
-            echo "::error title=Handover gate::This pull request owes something that is not there yet. The job summary says what."
+          if [ "$status" != 0 ]; then
+            # The titles ask different things of different people. Each of them holds the change.
+            # A run that holds the change says so in one line. A run that failed without that line crashed.
+            decided=$(grep -c '^handover gate: held back' "$HELD" || true)
+            if [ "$status" -gt 1 ] || [ "$decided" = 0 ]; then
+              echo "::error title=The gate did not finish::It stopped without a decision. The log above says why."
+            elif grep -q '^handover gate: held back, owed evidence is missing' "$HELD"; then
+              echo "::error title=Evidence is missing::The author adds it, waives it or reports a run. The job summary says what."
+            else
+              echo "::error title=Waiting for a review::Nothing is missing from the author but a reviewer's verdict. The job summary says whose."
+            fi
           fi
           exit "$status"

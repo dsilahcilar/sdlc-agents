@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - A linked install of the earlier pipeline stops working when its clone is updated past this change, because the link points at the old `agents/` folder. Delete the `.sdlc-agents` link and run `legacy/install.sh` again.
   - The entries below about the earlier pipeline name its paths as they were when written.
 - **The workflow template enforces by default.** `ci/handover-gate.yml` runs the gate with `--enforce`, so the job is red while something the change owes is not there. A branch that started before the gate was installed is reported and not held. Set `ENFORCE` to `"false"` in the workflow to only report.
+- **A red gate job names its cause**: "Evidence is missing", "Waiting for a review" or "The gate did not finish", as the title of its error.
 - **`.sdlc/VERSION` reads `sdlc-agents <commit>`.**
 
 - **Stack files refactored**: All `agents/skills/stacks/*.md` files changed from verbose guides to concise specification format
