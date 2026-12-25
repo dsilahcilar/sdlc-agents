@@ -86,11 +86,13 @@ jobs:
             echo "$NOT_HELD, so this pull request is reported and not held." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           if [ "$status" = 1 ]; then
-            # Two titles, because they ask different things of different people. Both hold the change.
+            # The titles ask different things of different people. Each of them holds the change.
             if grep -q '^handover gate: held back, owed evidence is missing' "$HELD"; then
               echo "::error title=Evidence is missing::The author adds it, waives it or reports a run. The job summary says what."
-            else
+            elif grep -q '^handover gate: held back, no verdict' "$HELD"; then
               echo "::error title=Waiting for a review::Nothing is missing from the author but a reviewer's verdict. The job summary says whose."
+            else
+              echo "::error title=The gate did not finish::It stopped without a decision. The log above says why."
             fi
           fi
           exit "$status"
