@@ -1,5 +1,6 @@
 """Tests for the risk report. Run: python3 -m unittest discover -s retro -p 'test_*.py'"""
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -60,6 +61,12 @@ class Candidates(unittest.TestCase):
 
     def test_a_pair_that_was_read_before_does_not_come_back(self):
         self.assertEqual(self.found("Fixes what #5 broke.", known=[(9, 5)]), [])
+
+    def test_a_verdict_in_the_text_is_not_searched(self):
+        verdict = json.dumps({"verdict": "approve", "what": "wrong total", "lessons_used": ["2026-10-25 (#5, fixed by #7)"]})
+        self.assertEqual(self.found(f"```json\n{verdict}\n```"), [])
+        self.assertEqual(self.found(f"{verdict} Fixes what #7 broke."), [(9, 7)])
+        self.assertEqual(self.found('{"note": "Fixes what #7 broke."}'), [(9, 7)])
 
     def test_each_pair_is_reported_once(self):
         self.assertEqual(self.found("Fixes what #5 broke. #5 was wrong about tax."), [(9, 5)])
@@ -249,6 +256,84 @@ class Output(unittest.TestCase):
         self.assertIn("No merged pull request with a code change in this period.", rr.render_markdown(r))
 
 
+class Lessons(unittest.TestCase):
+    FILE = """# Reviewer lessons
+- 2026-10-25 (#46, #50): Two changes took the same migration number. uses: 0
+- 2026-10-25 (#55): A limit counted everyone as one.
+- 2026-11-04 (#66, fixed by #70): A refused call was read as no data.
+
+<!-- Entry format:
+- 2026-01-31 (#12): An example that is no entry.
+-->
+"""
+
+    def setUp(self):
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "reviewer.md").write_text(self.FILE)
+            self.lessons = rr.load_lessons(pathlib.Path(d))
+
+    def use(self, *texts):
+        return rr.lesson_use([merged(n, "src/a.ts", text=t) for n, t in enumerate(texts, 1)], self.lessons)
+
+    def verdict(self, *named):
+        return "```json\n" + json.dumps({"verdict": "approve", "lessons_used": list(named)}, indent=2) + "\n```"
+
+    def test_the_example_in_a_comment_is_not_an_entry(self):
+        self.assertEqual([e.source for e in self.lessons], ["#46, #50", "#55", "#66, fixed by #70"])
+
+    def test_an_entry_is_found_by_any_of_its_pull_requests_or_by_a_date_only_it_has(self):
+        for said, expected in (("2026-10-25 (#46): checked the number", 0), ("the limit of agent #55", 1),
+                               ("#66/#70: a refusal", 2), ("2026-11-04: refused calls", 2)):
+            self.assertEqual(rr.which_lesson(said, self.lessons), expected, said)
+
+    def test_a_quote_that_fits_two_entries_or_none_is_shown_and_not_counted(self):
+        use = self.use(self.verdict("2026-10-25: checked it", "an old entry (#9)"))
+        self.assertEqual([e["uses"] for e in use["entries"]], [0, 0, 0])
+        self.assertEqual([u["said"] for u in use["unmatched"]], ["2026-10-25: checked it", "an old entry (#9)"])
+
+    def test_a_pull_request_that_repeats_its_verdict_counts_once(self):
+        use = self.use(self.verdict("#55") + self.verdict("#55", "#55 again"), self.verdict("#55"))
+        self.assertEqual((use["entries"][1]["uses"], use["entries"][1]["last_used"]), (2, "2026-01-03"))
+
+    def test_an_empty_list_is_a_verdict_and_no_list_or_a_broken_one_is_unknown(self):
+        use = self.use(self.verdict(), self.verdict(""), "no verdict here", '"lessons_used": ["cut off')
+        self.assertEqual((use["pull_requests"], use["with_a_readable_verdict"]), (4, 2))
+        self.assertEqual(use["unmatched"], [])
+
+    def report(self, *texts):
+        changes = [merged(n, "src/a.ts", text=t) for n, t in enumerate(texts, 1)]
+        r = rr.analyse(changes, [], set(), scope(UNIT_TEST))
+        r["lessons"] = rr.lesson_use(changes, self.lessons)
+        return rr.render_markdown(r)
+
+    def test_without_a_verdict_the_use_is_unknown_and_not_zero(self):
+        text = self.report("nothing")
+        self.assertIn("which entries were used is unknown", text)
+        self.assertNotIn("none on record", text)
+
+    def test_the_report_says_how_many_verdicts_it_rests_on(self):
+        text = self.report(self.verdict("#55"), "nothing")
+        self.assertIn("1 of 2 pull requests carry a verdict", text)
+        self.assertIn("| reviewer | 2026-10-25 (#55): A limit counted everyone as one. | 1 | 2026-01-02 |", text)
+        self.assertIn("| 0 | none on record |", text)
+
+
+class FaultsThatCameBack(unittest.TestCase):
+    def fixes(self, *numbers):
+        return [rr.Fix(n, n - 1, rr.WRONG_IN_USE, fault="ticker-spelling") for n in numbers]
+
+    def test_the_third_fix_of_one_fault_is_reported(self):
+        self.assertEqual(rr.came_back(self.fixes(5, 7)), [])
+        self.assertEqual(rr.came_back(self.fixes(5, 7, 9)), [{"fault": "ticker-spelling", "fixes": [5, 7, 9]}])
+
+    def test_one_fix_that_repairs_three_changes_is_one_fix(self):
+        same = [rr.Fix(9, n, rr.WRONG_IN_USE, fault="ticker-spelling") for n in (3, 4, 5)]
+        self.assertEqual(rr.came_back(same), [])
+
+    def test_fixes_without_a_named_fault_are_left_out(self):
+        self.assertEqual(rr.came_back(wrong((5, 4), (7, 6), (9, 8))), [])
+
+
 class CommandLine(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -340,6 +425,53 @@ class CommandLine(unittest.TestCase):
         code, _, err = self.run_report()
         self.assertEqual(code, 2)
         self.assertIn("not valid JSON", err)
+
+    def test_a_clone_cut_off_inside_the_period_is_refused(self):
+        clone = pathlib.Path(self.tmp.name) / "clone"
+        subprocess.run(["git", "clone", "-q", "--depth", "2", self.repo.as_uri(), str(clone)], check=True, capture_output=True)
+        code, out, err = self.run_report("--repo", str(clone), "--branch", "origin/main")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("git fetch --unshallow", err)
+
+    def test_a_shallow_clone_that_holds_the_whole_period_is_read(self):
+        old = {**os.environ, "GIT_COMMITTER_DATE": "2020-01-01T00:00:00Z"}
+        subprocess.run(["git", "-C", str(self.repo), "checkout", "-q", "--orphan", "fresh"], check=True, capture_output=True)
+        for n in range(2):
+            subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "--allow-empty", "-m", f"Old {n}"], check=True, env=old)
+        self.squash(8, "Add a page", {"src/ui/page.ts": "x\n"})
+        clone = pathlib.Path(self.tmp.name) / "clone"
+        subprocess.run(["git", "clone", "-q", "--depth", "2", "-b", "fresh", self.repo.as_uri(), str(clone)], check=True,
+                       capture_output=True)
+        code, out, err = self.run_report("--repo", str(clone), "--branch", "origin/fresh", "--format", "json")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(json.loads(out)["changes"], 1)
+
+    def register(self, **data):
+        self.write(".sdlc/retro/fixes.json", json.dumps({"fixes": [], **data}))
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "Retro")
+        return self.run_report()[1]
+
+    def test_the_report_says_how_far_the_fixes_file_was_read(self):
+        self.assertIn("It does not say how far it was read (`reviewed_through`), so a low count proves nothing. Pairs still "
+                      "to read: 1.", self.register())
+        self.assertIn("It was read through #1. 2 of the 3 pull requests in this period came later",
+                      self.register(reviewed_through=1))
+        text = self.register(reviewed_through=3)
+        self.assertIn("It was read through #3, which covers this period.", text)
+        self.assertRegex(text, r"The fixes file last changed on \d{4}-\d\d-\d\d\.")
+
+    def test_a_missing_pull_request_text_is_counted(self):
+        # The merge commits #1 and #3 carry no description. The squash merge #2 does.
+        self.assertIn("The texts of 2 pull requests are missing", self.run_report()[1])
+        self.write("texts.json", json.dumps([{"number": n, "title": "", "body": ""} for n in (1, 3)]))
+        self.assertNotIn("are missing", self.run_report("--pull-requests", str(self.repo / "texts.json"))[1])
+
+    def test_a_reviewed_through_that_is_no_number_is_an_error(self):
+        self.write(".sdlc/retro/fixes.json", json.dumps({"reviewed_through": "#3"}))
+        code, _, err = self.run_report()
+        self.assertEqual(code, 2)
+        self.assertIn("reviewed_through", err)
 
     def test_a_branch_that_does_not_exist_is_reported_and_exits_two(self):
         import contextlib
