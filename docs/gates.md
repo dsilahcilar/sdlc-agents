@@ -76,7 +76,7 @@ When it holds a change, the gate says why on standard error. If an item is owed 
 
 The workflow in `ci/handover-gate.yml` runs the gate this way on every pull request. Five things about it:
 
-- **A red job names its cause.** The error is titled "Evidence is missing" (the author has something to do) or "Waiting for a review" (a reviewer does). Both hold the change. The titles can be read through the API, so the two can be counted apart.
+- **A red job names its cause.** The error is titled "Evidence is missing" (the author has something to do) or "Waiting for a review" (a reviewer does), or "The gate did not finish" when it crashed. Each of them holds the change. The titles can be read through the API, so they can be counted apart.
 - **It runs again when the pull request text is edited**, so a `Waive`, `Ran` or `Verdict` line turns the job green without a new commit.
 - **A branch that left the base branch before the gate was installed is reported and not held.** Its author never had the contract. Merging the base branch into it brings it under the gate. Once no such branch is left, take the exemption out of the workflow: until then a branch started from an old commit is not held.
 - **A pull request that upgrades the gate is reported and not held** when the gate on the base branch is too old to know `--enforce`.
